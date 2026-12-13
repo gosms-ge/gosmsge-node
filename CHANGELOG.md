@@ -1,3 +1,9 @@
+## [4.6.3](https://github.com/gosms-ge/gosmsge-node/compare/v4.6.2...v4.6.3) (2026-12-13)
+
+### Other Changes
+
+* npm audit fix and group dependabot security updates ([51dbd76](https://github.com/gosms-ge/gosmsge-node/commit/51dbd768d06ea892ca965460754fc3af5455c3b5))
+
 ## [4.6.2](https://github.com/gosms-ge/gosmsge-node/compare/v4.6.1...v4.6.2) (2026-12-13)
 
 ### Other Changes
