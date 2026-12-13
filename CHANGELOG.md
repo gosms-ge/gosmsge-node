@@ -1,3 +1,20 @@
+## [4.7.0](https://github.com/gosms-ge/gosmsge-node/compare/v4.6.3...v4.7.0) (2026-12-13)
+
+### Features
+
+* send SDK User-Agent header ([65a5fb9](https://github.com/gosms-ge/gosmsge-node/commit/65a5fb9ee90526b1f2ce6ba4e26e16060c6f50e2))
+* add public blacklist API (check, list, add, remove) ([b646acb](https://github.com/gosms-ge/gosmsge-node/commit/b646acb8a5409c4d86ea57fc8bef7f9d0a9002df))
+
+### Bug Fixes
+
+* validate sparse arrays and blacklistListAll params ([1024012](https://github.com/gosms-ge/gosmsge-node/commit/102401271ef4d9e89dec069866374c7b5b3a443f))
+
+### Other Changes
+
+* remove CircleCI ([a028ff1](https://github.com/gosms-ge/gosmsge-node/commit/a028ff1c5c903fc8740eb0a17e09154ca3adf560))
+* add usage for bun, deno and supabase edge functions ([d338629](https://github.com/gosms-ge/gosmsge-node/commit/d338629f217ac5149999384f12b500b1ff2e7c3a))
+* list feed returns removed entries only with updatedSince ([4ce23ca](https://github.com/gosms-ge/gosmsge-node/commit/4ce23ca175b39ac3884c424fce51616ab8fcfa17))
+
 ## [4.6.3](https://github.com/gosms-ge/gosmsge-node/compare/v4.6.2...v4.6.3) (2026-12-13)
 
 ### Other Changes
