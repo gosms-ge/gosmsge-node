@@ -244,6 +244,66 @@ async function sendMessage() {
 sendMessage();
 ```
 
+## Bun, Deno and Supabase Edge Functions
+
+The SDK only uses the standard `fetch` API, so the same package runs on Bun and Deno as well as Node.js. No separate package is needed.
+
+> **Server-side only.** Keep your API key on the server (a backend, an edge function, a worker). Never ship it in browser or mobile app code.
+
+**Bun**
+
+```bash
+bun add @gosmsge/gosmsge-node
+```
+
+```typescript
+import { SMS } from '@gosmsge/gosmsge-node';
+
+const sms = new SMS(Bun.env.GOSMS_API_KEY!);
+await sms.send('995555555555', 'Hello from Bun!', 'GOSMS.GE');
+```
+
+**Deno**
+
+Import it with an `npm:` specifier; no install step:
+
+```typescript
+import { SMS } from 'npm:@gosmsge/gosmsge-node@^4';
+
+const sms = new SMS(Deno.env.get('GOSMS_API_KEY')!);
+await sms.send('995555555555', 'Hello from Deno!', 'GOSMS.GE');
+```
+
+Run with network and env access: `deno run --allow-net --allow-env main.ts`.
+
+**Supabase Edge Functions**
+
+Edge Functions run on Deno, so use the same `npm:` import. Store the key as a secret first:
+
+```bash
+supabase secrets set GOSMS_API_KEY=your_api_key
+```
+
+```typescript
+// supabase/functions/send-sms/index.ts
+import { SMS, SmsError } from 'npm:@gosmsge/gosmsge-node@^4';
+
+const sms = new SMS(Deno.env.get('GOSMS_API_KEY')!);
+
+Deno.serve(async req => {
+  const { phone, text } = await req.json();
+  try {
+    const result = await sms.send(phone, text, 'GOSMS.GE');
+    return Response.json({ messageId: result.messageId });
+  } catch (error) {
+    const err = error as SmsError;
+    return Response.json({ error: err.message, code: err.errorCode }, { status: 400 });
+  }
+});
+```
+
+Protect the function (Supabase's JWT verification is on by default) so that only your app can trigger sends.
+
 ## Rate Limit Error Handling
 
 When OTP rate limits are exceeded, the error includes `retryAfter` (seconds until lockout expires):
