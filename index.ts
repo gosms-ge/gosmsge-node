@@ -440,7 +440,9 @@ const SMS: SMSInterface = class SMS implements ISMS {
     if (entries.length > max) {
       throw new RangeError(`entries must contain at most ${max} items, got ${entries.length}`);
     }
-    entries.forEach((entry: unknown, i: number) => {
+    // Array.from turns holes in a sparse array (e.g. new Array(1)) into undefined, which
+    // forEach would otherwise skip and JSON.stringify would send as null.
+    Array.from(entries).forEach((entry: unknown, i: number) => {
       if (!entry || typeof entry !== 'object') {
         throw new TypeError(`entries[${i}] must be an object with a number`);
       }
@@ -488,7 +490,8 @@ const SMS: SMSInterface = class SMS implements ISMS {
         `numbers must contain at most ${BLACKLIST_MAX_CHECK} items, got ${numbers.length}`
       );
     }
-    numbers.forEach((n, i) => {
+    // Array.from so holes in a sparse array are validated too (forEach skips them).
+    Array.from(numbers).forEach((n, i) => {
       if (!n || typeof n !== 'string') {
         throw new TypeError(`numbers[${i}] is required, it must be a string`);
       }
@@ -604,6 +607,11 @@ const SMS: SMSInterface = class SMS implements ISMS {
   async *blacklistListAll(
     params: BlacklistListParams = {}
   ): AsyncGenerator<BlacklistListItem, void, undefined> {
+    // Check before spreading: { ...123, cursor } is a valid object, so a scalar would
+    // otherwise slip past blacklistList's own check and fetch the whole, unfiltered feed.
+    if (params === null || typeof params !== 'object') {
+      throw new TypeError('params must be an object');
+    }
     let cursor = params.cursor;
     do {
       const page = await this.blacklistList({ ...params, cursor });

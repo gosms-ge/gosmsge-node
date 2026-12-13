@@ -2,7 +2,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/@gosmsge/gosmsge-node.svg)](https://www.npmjs.com/package/@gosmsge/gosmsge-node)
 [![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](https://opensource.org/licenses/ISC)
 [![Node.js Version](https://img.shields.io/node/v/@gosmsge/gosmsge-node.svg)](https://nodejs.org)
-[![Release](https://github.com/gosms-ge/gosmsge-node/actions/workflows/npm-publish.yml/badge.svg)](https://github.com/gosms-ge/gosmsge-node/actions/workflows/npm-publish.yml)
+[![Release](https://github.com/gosms-ge/gosmsge-node/actions/workflows/release.yml/badge.svg)](https://github.com/gosms-ge/gosmsge-node/actions/workflows/release.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue.svg)](https://www.typescriptlang.org/)
 [![Code Style: Prettier](https://img.shields.io/badge/code_style-prettier-ff69b4.svg)](https://github.com/prettier/prettier)
 

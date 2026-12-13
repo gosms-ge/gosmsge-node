@@ -213,7 +213,33 @@ describe('Blacklist API', () => {
     });
   });
 
+  describe('sparse arrays', () => {
+    it('rejects holes before sending a request', async () => {
+      // forEach skips holes, so these used to pass validation and send [null].
+      await expect(sms.blacklistCheck(new Array(1))).rejects.toThrow('numbers[0] is required');
+      const numbers = ['995555111111'];
+      numbers[2] = '995555222222'; // hole at index 1
+      await expect(sms.blacklistCheck(numbers)).rejects.toThrow('numbers[1] is required');
+      await expect(sms.blacklistAdd(new Array(1))).rejects.toThrow('entries[0] must be an object');
+      await expect(sms.blacklistRemove(new Array(2))).rejects.toThrow(
+        'entries[0] must be an object'
+      );
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+  });
+
   describe('blacklistListAll()', () => {
+    it('rejects non-object params without fetching the unfiltered feed', async () => {
+      // Spreading a scalar ({ ...123, cursor }) yields an object, which used to slip past
+      // blacklistList's own check and request every entry.
+      for (const bad of [123, 'x', true, null]) {
+        await expect(sms.blacklistListAll(bad as any).next()).rejects.toThrow(
+          'params must be an object'
+        );
+      }
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
     it('follows nextCursor until it is empty', async () => {
       mockFetch
         .mockResolvedValueOnce(
