@@ -1,3 +1,9 @@
+## [4.6.1](https://github.com/gosms-ge/gosmsge-node/compare/v4.6.0...v4.6.1) (2026-12-13)
+
+### Other Changes
+
+* add live smoke test against the production API ([0c847cf](https://github.com/gosms-ge/gosmsge-node/commit/0c847cf668cd5e481bc824618b19984c958e64be))
+
 ## [4.6.0](https://github.com/gosms-ge/gosmsge-node/compare/v4.4.2...v4.6.0) (2026-03-02)
 
 ### Features
