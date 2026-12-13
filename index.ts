@@ -1,5 +1,14 @@
 import {
   BalanceResponse,
+  BlacklistCheckResponse,
+  BlacklistCheckResult,
+  BlacklistEntryInput,
+  BlacklistListItem,
+  BlacklistListParams,
+  BlacklistListResponse,
+  BlacklistMutationResponse,
+  BlacklistRowResult,
+  BlacklistRowStatus,
   BulkSmsResult,
   CheckStatusResponse,
   ErrorMessageCode,
@@ -14,10 +23,24 @@ import {
   SmsError,
   SmsSendResponse,
 } from './lib';
+import { buildUserAgent, SDK_VERSION } from './lib/user-agent';
 
 interface SMSInterface {
   new (api_key: string, options?: SMSOptions): ISMS;
 }
+
+interface RequestOptions {
+  /** Extra request headers (merged over Content-Type) */
+  headers?: Record<string, string>;
+  /** Query string parameters */
+  query?: URLSearchParams;
+}
+
+/** Client-side limits that mirror the server-side limits of the blacklist API */
+const BLACKLIST_MAX_CHECK = 1000;
+const BLACKLIST_MAX_ADD = 1000;
+const BLACKLIST_MAX_REMOVE = 100;
+const BLACKLIST_MAX_LIST_LIMIT = 500;
 
 interface SMSOptions {
   debug?: boolean;
@@ -31,6 +54,7 @@ const SMS: SMSInterface = class SMS implements ISMS {
   private readonly debug: boolean;
   private readonly timeout: number;
   private readonly retries: number;
+  private readonly baseHeaders: Record<string, string>;
 
   /**
    * Creates a new SMS client instance
@@ -60,6 +84,12 @@ const SMS: SMSInterface = class SMS implements ISMS {
     this.debug = options.debug || false;
     this.timeout = options.timeout || 30000;
     this.retries = options.retries !== undefined ? options.retries : 1;
+
+    this.baseHeaders = { 'Content-Type': 'application/json' };
+    const userAgent = buildUserAgent();
+    if (userAgent) {
+      this.baseHeaders['User-Agent'] = userAgent;
+    }
   }
 
   /**
@@ -130,10 +160,13 @@ const SMS: SMSInterface = class SMS implements ISMS {
    */
   private async makeRequest<T>(
     endpoint: string,
-    data: Record<string, unknown>,
-    method: 'GET' | 'POST' = 'POST'
+    data: Record<string, unknown> | undefined,
+    method: 'GET' | 'POST' | 'DELETE' = 'POST',
+    options: RequestOptions = {}
   ): Promise<{ data: T; headers: Headers }> {
     let lastError: unknown;
+    const query = options.query?.toString();
+    const url = `${this.gateway_url}/${endpoint}${query ? `?${query}` : ''}`;
 
     for (let attempt = 1; attempt <= this.retries; attempt++) {
       try {
@@ -142,10 +175,12 @@ const SMS: SMSInterface = class SMS implements ISMS {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), this.timeout);
 
-        const response = await fetch(`${this.gateway_url}/${endpoint}`, {
+        const response = await fetch(url, {
           method,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data),
+          // per-request headers win over the defaults (Content-Type, User-Agent)
+          headers: { ...this.baseHeaders, ...options.headers },
+          // GET requests must not carry a body; DELETE may (the blacklist API needs one)
+          body: method === 'GET' || data === undefined ? undefined : JSON.stringify(data),
           signal: controller.signal,
         });
 
@@ -383,12 +418,286 @@ const SMS: SMSInterface = class SMS implements ISMS {
     });
     return data;
   }
+
+  /**
+   * Headers for the public blacklist API. Unlike every other endpoint, the
+   * blacklist API takes the API key ONLY in the `X-Api-Key` header — never in
+   * the body or query string.
+   * @private
+   */
+  private blacklistHeaders(): Record<string, string> {
+    return { 'X-Api-Key': this.apiKey };
+  }
+
+  /**
+   * Validates a list of blacklist entries ({ number, destinationAddr? })
+   * @private
+   */
+  private validateBlacklistEntries(entries: unknown, max: number): void {
+    if (!Array.isArray(entries) || entries.length === 0) {
+      throw new TypeError('entries is required, it must be a non-empty array');
+    }
+    if (entries.length > max) {
+      throw new RangeError(`entries must contain at most ${max} items, got ${entries.length}`);
+    }
+    // Array.from turns holes in a sparse array (e.g. new Array(1)) into undefined, which
+    // forEach would otherwise skip and JSON.stringify would send as null.
+    Array.from(entries).forEach((entry: unknown, i: number) => {
+      if (!entry || typeof entry !== 'object') {
+        throw new TypeError(`entries[${i}] must be an object with a number`);
+      }
+      const { number, destinationAddr } = entry as Record<string, unknown>;
+      if (!number || typeof number !== 'string') {
+        throw new TypeError(`entries[${i}].number is required, it must be a string`);
+      }
+      if (destinationAddr !== undefined && typeof destinationAddr !== 'string') {
+        throw new TypeError(`entries[${i}].destinationAddr must be a string`);
+      }
+    });
+  }
+
+  /**
+   * Checks whether phone numbers are on your organization's blacklist (opt-out list)
+   *
+   * Requires the API key to have the blacklist **read** permission (error 119 otherwise).
+   * @param numbers - Phone numbers to check (1-1000)
+   * @param destinationAddr - Optional short code. Without it, an opt-out for any
+   *   short code in your organization blocks the number (the same rule `send()` uses)
+   * @returns Promise resolving to one result per input number, in input order
+   * @throws {TypeError} If numbers is not a non-empty array of strings
+   * @throws {RangeError} If more than 1000 numbers are passed
+   * @example
+   * ```typescript
+   * const { results } = await sms.blacklistCheck(['995555111111', '995555222222']);
+   * results.forEach(r => {
+   *   if (r.invalid) console.log(`${r.input}: invalid number`);
+   *   else console.log(`${r.number}: ${r.blocked ? 'blocked' : 'ok'}`);
+   * });
+   *
+   * // Only opt-outs for a specific short code
+   * await sms.blacklistCheck(['995555111111'], '91234');
+   * ```
+   */
+  async blacklistCheck(
+    numbers: string[],
+    destinationAddr?: string
+  ): Promise<BlacklistCheckResponse> {
+    if (!Array.isArray(numbers) || numbers.length === 0) {
+      throw new TypeError('numbers is required, it must be a non-empty array of strings');
+    }
+    if (numbers.length > BLACKLIST_MAX_CHECK) {
+      throw new RangeError(
+        `numbers must contain at most ${BLACKLIST_MAX_CHECK} items, got ${numbers.length}`
+      );
+    }
+    // Array.from so holes in a sparse array are validated too (forEach skips them).
+    Array.from(numbers).forEach((n, i) => {
+      if (!n || typeof n !== 'string') {
+        throw new TypeError(`numbers[${i}] is required, it must be a string`);
+      }
+    });
+    if (destinationAddr !== undefined && typeof destinationAddr !== 'string') {
+      throw new TypeError('destinationAddr must be a string');
+    }
+
+    const payload: Record<string, unknown> = { numbers };
+    if (destinationAddr !== undefined) {
+      payload.destinationAddr = destinationAddr;
+    }
+
+    const { data } = await this.makeRequest<BlacklistCheckResponse>(
+      'public/blacklist/check',
+      payload,
+      'POST',
+      { headers: this.blacklistHeaders() }
+    );
+    return data;
+  }
+
+  /**
+   * Fetches one page of the blacklist sync feed
+   *
+   * Entries are ordered by `updatedAt`, then id. Without `updatedSince` only current
+   * entries are returned; with it, entries changed at or after that time,
+   * including removed ones (`deleted: true`). The bound is inclusive. Follow `nextCursor` until it is an empty string (or use
+   * {@link blacklistListAll}); for the next incremental sync pass the last seen
+   * `updatedAt` as `updatedSince`.
+   *
+   * Requires the API key to have the blacklist **read** permission (error 119 otherwise).
+   * @param params - Optional filters
+   * @param params.destinationAddr - `undefined` = all entries; a short code = only that
+   *   short code; `''` (empty string) = only entries WITHOUT a short code
+   * @param params.number - Phone number prefix
+   * @param params.updatedSince - RFC 3339 timestamp, or an `updatedAt` value from this API
+   * @param params.cursor - `nextCursor` from the previous page
+   * @param params.limit - Page size, 1-500 (server default: 100)
+   * @returns Promise resolving to a page of items and the next cursor
+   * @throws {TypeError} If a parameter has the wrong type
+   * @throws {RangeError} If limit is outside 1-500
+   * @example
+   * ```typescript
+   * let cursor: string | undefined;
+   * do {
+   *   const page = await sms.blacklistList({ cursor, limit: 500 });
+   *   page.items.forEach(item => console.log(item.number, item.deleted));
+   *   cursor = page.nextCursor || undefined;
+   * } while (cursor);
+   *
+   * // Only entries that have no short code
+   * await sms.blacklistList({ destinationAddr: '' });
+   * ```
+   */
+  async blacklistList(params: BlacklistListParams = {}): Promise<BlacklistListResponse> {
+    if (params === null || typeof params !== 'object') {
+      throw new TypeError('params must be an object');
+    }
+    const { destinationAddr, number, updatedSince, cursor, limit } = params;
+
+    const query = new URLSearchParams();
+    const stringParams: Array<[string, unknown]> = [
+      ['destinationAddr', destinationAddr],
+      ['number', number],
+      ['updatedSince', updatedSince],
+      ['cursor', cursor],
+    ];
+    for (const [name, value] of stringParams) {
+      if (value === undefined) continue;
+      if (typeof value !== 'string') {
+        throw new TypeError(`${name} must be a string`);
+      }
+      // destinationAddr is tri-state: an empty string is sent on purpose
+      // ("entries without a short code"); for the other params it means "not set".
+      if (value === '' && name !== 'destinationAddr') continue;
+      query.append(name, value);
+    }
+    if (limit !== undefined) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > BLACKLIST_MAX_LIST_LIMIT) {
+        throw new RangeError(`limit must be an integer between 1 and ${BLACKLIST_MAX_LIST_LIMIT}`);
+      }
+      query.append('limit', String(limit));
+    }
+
+    const { data } = await this.makeRequest<BlacklistListResponse>(
+      'public/blacklist',
+      undefined,
+      'GET',
+      { headers: this.blacklistHeaders(), query }
+    );
+    return data;
+  }
+
+  /**
+   * Iterates over every blacklist feed entry, following `nextCursor` page by page
+   * until the server returns an empty cursor
+   *
+   * Takes the same filters as {@link blacklistList}; `cursor` is the starting point.
+   * @param params - Optional filters (see blacklistList)
+   * @returns Async iterator over all matching entries
+   * @example
+   * ```typescript
+   * let lastUpdatedAt: string | undefined;
+   * for await (const item of sms.blacklistListAll({ updatedSince: savedUpdatedAt })) {
+   *   if (item.deleted) removeLocally(item.number, item.destinationAddr);
+   *   else addLocally(item.number, item.destinationAddr);
+   *   lastUpdatedAt = item.updatedAt;
+   * }
+   * // persist lastUpdatedAt for the next sync
+   * ```
+   */
+  async *blacklistListAll(
+    params: BlacklistListParams = {}
+  ): AsyncGenerator<BlacklistListItem, void, undefined> {
+    // Check before spreading: { ...123, cursor } is a valid object, so a scalar would
+    // otherwise slip past blacklistList's own check and fetch the whole, unfiltered feed.
+    if (params === null || typeof params !== 'object') {
+      throw new TypeError('params must be an object');
+    }
+    let cursor = params.cursor;
+    do {
+      const page = await this.blacklistList({ ...params, cursor });
+      for (const item of page.items ?? []) {
+        yield item;
+      }
+      cursor = page.nextCursor || undefined;
+    } while (cursor);
+  }
+
+  /**
+   * Adds numbers to your organization's blacklist (opt-out list)
+   *
+   * Requires the API key to have the blacklist **write** permission (error 119 otherwise).
+   * @param entries - Entries to add (1-1000). Omit `destinationAddr` for an opt-out
+   *   that is not tied to a short code
+   * @returns Promise resolving to one result per entry; status is `added`, `exists` or `invalid`
+   * @throws {TypeError} If entries is not a non-empty array of { number, destinationAddr? }
+   * @throws {RangeError} If more than 1000 entries are passed
+   * @example
+   * ```typescript
+   * const { results } = await sms.blacklistAdd([
+   *   { number: '995555111111' },
+   *   { number: '995555222222', destinationAddr: '91234' },
+   * ]);
+   * results.forEach(r => console.log(r.input, r.status, r.error ?? ''));
+   * ```
+   */
+  async blacklistAdd(entries: BlacklistEntryInput[]): Promise<BlacklistMutationResponse> {
+    this.validateBlacklistEntries(entries, BLACKLIST_MAX_ADD);
+
+    const { data } = await this.makeRequest<BlacklistMutationResponse>(
+      'public/blacklist',
+      { entries },
+      'POST',
+      { headers: this.blacklistHeaders() }
+    );
+    return data;
+  }
+
+  /**
+   * Removes numbers from your organization's blacklist (opt-out list)
+   *
+   * **Warning:** removing a number lets advertising reach that person again. Only
+   * remove numbers when the person has asked to receive messages again.
+   *
+   * Requires the API key to have the blacklist **delete** permission, which only a
+   * GoSMS.ge admin can enable (error 119 otherwise). Limits: 100 entries per request
+   * and 1000 removals per API key per day, Tbilisi time (error 117 when reached).
+   * @param entries - Entries to remove (1-100)
+   * @returns Promise resolving to one result per entry; status is `removed`, `not_found` or `invalid`
+   * @throws {TypeError} If entries is not a non-empty array of { number, destinationAddr? }
+   * @throws {RangeError} If more than 100 entries are passed
+   * @example
+   * ```typescript
+   * const { results } = await sms.blacklistRemove([{ number: '995555111111' }]);
+   * results.forEach(r => console.log(r.input, r.status));
+   * ```
+   */
+  async blacklistRemove(entries: BlacklistEntryInput[]): Promise<BlacklistMutationResponse> {
+    this.validateBlacklistEntries(entries, BLACKLIST_MAX_REMOVE);
+
+    const { data } = await this.makeRequest<BlacklistMutationResponse>(
+      'public/blacklist',
+      { entries },
+      'DELETE',
+      { headers: this.blacklistHeaders() }
+    );
+    return data;
+  }
 };
 
 export {
   SMS,
+  SDK_VERSION,
   ISMS,
   BalanceResponse,
+  BlacklistCheckResponse,
+  BlacklistCheckResult,
+  BlacklistEntryInput,
+  BlacklistListItem,
+  BlacklistListParams,
+  BlacklistListResponse,
+  BlacklistMutationResponse,
+  BlacklistRowResult,
+  BlacklistRowStatus,
   BulkSmsResult,
   SmsSendResponse,
   SendBulkSmsResponse,

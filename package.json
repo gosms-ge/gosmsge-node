@@ -12,7 +12,7 @@
     "example": "examples"
   },
   "scripts": {
-    "build": "rimraf ./dist && tsc",
+    "build": "rimraf ./dist && tsc && node scripts/trim-dist-package-json.js",
     "dev": "nodemon",
     "start": "npm run build && node dist/index.js",
     "test": "jest",
