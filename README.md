@@ -162,6 +162,58 @@ sms
   .catch(err => console.log('Error:', err.message));
 ```
 
+## Blacklist (Opt-out List)
+
+Check, sync, add and remove numbers on your organization's opt-out list.
+
+> **Authentication differs from the other endpoints:** the SDK sends your API key **only** in the
+> `X-Api-Key` header for blacklist calls (never in the body or query). The key also needs the matching
+> blacklist permission (read / write / delete) — otherwise the API returns error `119`.
+
+```typescript
+import { SMS, SmsError, GoSmsErrorCode } from '@gosmsge/gosmsge-node';
+
+const sms = new SMS('your_api_key');
+
+// Check numbers (1-1000) before sending
+const { results } = await sms.blacklistCheck(['995555111111', '995555222222']);
+const allowed = results.filter(r => !r.blocked && !r.invalid).map(r => r.number);
+
+// Add opt-outs (1-1000); destinationAddr (short code) is optional
+await sms.blacklistAdd([
+  { number: '995555111111' },
+  { number: '995555222222', destinationAddr: '91234' },
+]);
+
+// Sync the whole feed - the iterator follows nextCursor until it is empty
+let lastUpdatedAt: string | undefined;
+for await (const item of sms.blacklistListAll({ limit: 500 })) {
+  console.log(item.number, item.destinationAddr, item.deleted ? 'removed' : 'active');
+  lastUpdatedAt = item.updatedAt;
+}
+// Next time, fetch only what changed
+for await (const item of sms.blacklistListAll({ updatedSince: lastUpdatedAt })) {
+  // ...
+}
+
+// Remove opt-outs (1-100 per call, 1000 per API key per day).
+// Warning: removing a number lets advertising reach that person again.
+try {
+  await sms.blacklistRemove([{ number: '995555111111' }]);
+} catch (error) {
+  const smsError = error as SmsError;
+  if (smsError.errorCode === GoSmsErrorCode.BLACKLIST_DELETE_LIMIT_REACHED) {
+    console.error('Daily delete limit reached');
+  } else if (smsError.errorCode === GoSmsErrorCode.BLACKLIST_PERMISSION_DENIED) {
+    console.error('API key lacks the blacklist delete permission');
+  }
+}
+```
+
+`destinationAddr` in `blacklistList()` / `blacklistListAll()` has three states: leave it out for all
+entries, pass a short code for that short code only, or pass `''` (empty string) for entries **without**
+a short code.
+
 ## TypeScript Usage
 
 ```typescript
@@ -392,6 +444,49 @@ if (result.success) {
 }
 ```
 
+### `blacklistCheck(numbers: string[], destinationAddr?: string): Promise<BlacklistCheckResponse>`
+
+Checks whether numbers are on your organization's blacklist. Requires the blacklist **read** permission.
+
+**Parameters:**
+
+- `numbers` (string[], required) - 1-1000 phone numbers
+- `destinationAddr` (string, optional) - Short code. Without it, an opt-out for any short code blocks the number (the same rule `send()` uses)
+
+**Returns:** Promise resolving to `BlacklistCheckResponse` - one result per input number, in input order
+
+### `blacklistList(params?: BlacklistListParams): Promise<BlacklistListResponse>`
+
+Fetches one page of the blacklist sync feed, ordered by `updatedAt`. Removed entries stay in the feed with `deleted: true`. Follow `nextCursor` until it is an empty string. Requires the blacklist **read** permission.
+
+**Parameters (`BlacklistListParams`, all optional):**
+
+- `destinationAddr` (string) - omitted = all entries; a short code = only that short code; `''` = only entries without a short code
+- `number` (string) - Phone number prefix
+- `updatedSince` (string) - RFC 3339 timestamp, or an `updatedAt` value returned by this API
+- `cursor` (string) - `nextCursor` from the previous page
+- `limit` (number) - Page size, 1-500 (default: 100)
+
+**Returns:** Promise resolving to `BlacklistListResponse`
+
+### `blacklistListAll(params?: BlacklistListParams): AsyncGenerator<BlacklistListItem>`
+
+Async iterator over every feed entry: calls `blacklistList()` page by page until `nextCursor` is empty. Takes the same parameters; `cursor` is the starting point.
+
+```typescript
+for await (const item of sms.blacklistListAll({ destinationAddr: '' })) {
+  console.log(item.number, item.deleted);
+}
+```
+
+### `blacklistAdd(entries: BlacklistEntryInput[]): Promise<BlacklistMutationResponse>`
+
+Adds 1-1000 entries (`{ number, destinationAddr? }`) to the blacklist. Requires the blacklist **write** permission. Per-entry `status`: `added`, `exists` or `invalid`.
+
+### `blacklistRemove(entries: BlacklistEntryInput[]): Promise<BlacklistMutationResponse>`
+
+Removes 1-100 entries from the blacklist (sent as a `DELETE` with a JSON body). **Removing a number lets advertising reach that person again.** Requires the blacklist **delete** permission, which only a GOSMS.ge admin can enable. Limited to 1000 removals per API key per day (Tbilisi time) - error `117` when reached. Per-entry `status`: `removed`, `not_found` or `invalid`.
+
 ## Response Types
 
 ### `SmsSendResponse`
@@ -512,6 +607,51 @@ Rate limit information extracted from OTP endpoint response headers.
 }
 ```
 
+### `BlacklistCheckResponse`
+
+```typescript
+{
+  success: boolean;
+  results: Array<{
+    input: string; // the number as sent
+    number?: string; // normalized number (omitted when invalid)
+    blocked: boolean;
+    invalid?: boolean; // omitted when false
+  }>;
+}
+```
+
+### `BlacklistListResponse`
+
+```typescript
+{
+  success: boolean;
+  items: Array<{
+    number: string;
+    destinationAddr: string | null;
+    createdAt: string;
+    updatedAt: string;
+    deleted: boolean;
+  }>;
+  nextCursor: string; // '' when there are no more pages
+}
+```
+
+### `BlacklistMutationResponse`
+
+```typescript
+{
+  success: boolean;
+  results: Array<{
+    input: string;
+    number?: string;
+    destinationAddr?: string;
+    status: 'added' | 'exists' | 'removed' | 'not_found' | 'invalid';
+    error?: string;
+  }>;
+}
+```
+
 ### `SmsError`
 
 ```typescript
@@ -540,6 +680,9 @@ Rate limit information extracted from OTP endpoint response headers.
   OTP_EXPIRED: 111;
   OTP_ALREADY_USED: 112;
   INVALID_NO_SMS_NUMBER: 113;
+  BLACKLIST_DELETE_LIMIT_REACHED: 117;
+  TEMPORARILY_UNAVAILABLE: 118; // retryable
+  BLACKLIST_PERMISSION_DENIED: 119;
 }
 ```
 

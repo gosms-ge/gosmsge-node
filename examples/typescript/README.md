@@ -168,6 +168,22 @@ npx ts-node examples/typescript/advanced-usage.ts
 
 ---
 
+### 7. **blacklist.ts** - Blacklist (Opt-out List)
+
+- Check numbers before sending
+- Add and remove opt-outs
+- Incremental sync with `blacklistListAll()` and `updatedSince`
+- Tri-state `destinationAddr` filter (`''` = entries without a short code)
+- Blacklist error codes (117, 118, 119)
+
+**Run:**
+
+```bash
+npx ts-node examples/typescript/blacklist.ts
+```
+
+---
+
 ## 🔧 Configuration Options
 
 All examples use the SMS client with optional configuration:
