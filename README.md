@@ -457,7 +457,7 @@ Checks whether numbers are on your organization's blacklist. Requires the blackl
 
 ### `blacklistList(params?: BlacklistListParams): Promise<BlacklistListResponse>`
 
-Fetches one page of the blacklist sync feed, ordered by `updatedAt`. Removed entries stay in the feed with `deleted: true`. Follow `nextCursor` until it is an empty string. Requires the blacklist **read** permission.
+Fetches one page of the blacklist sync feed, ordered by `updatedAt`. Without `updatedSince` it returns current entries only; with `updatedSince` it returns entries changed at or after that time, including removed ones (`deleted: true`). The bound is inclusive, so the last entry of the previous sync comes back again. Follow `nextCursor` until it is an empty string. Requires the blacklist **read** permission.
 
 **Parameters (`BlacklistListParams`, all optional):**
 

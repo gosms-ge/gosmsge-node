@@ -505,8 +505,9 @@ const SMS: SMSInterface = class SMS implements ISMS {
   /**
    * Fetches one page of the blacklist sync feed
    *
-   * Entries are ordered by `updatedAt`, then id. Removed entries stay in the feed
-   * with `deleted: true`. Follow `nextCursor` until it is an empty string (or use
+   * Entries are ordered by `updatedAt`, then id. Without `updatedSince` only current
+   * entries are returned; with it, entries changed at or after that time,
+   * including removed ones (`deleted: true`). The bound is inclusive. Follow `nextCursor` until it is an empty string (or use
    * {@link blacklistListAll}); for the next incremental sync pass the last seen
    * `updatedAt` as `updatedSince`.
    *
