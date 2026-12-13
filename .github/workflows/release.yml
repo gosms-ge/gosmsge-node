@@ -162,6 +162,20 @@ jobs:
             echo "# Changelog"$'\n\n'"$ENTRY" > CHANGELOG.md
           fi
 
+      # Pre-publish gate: pack the bumped version, install the tarball into an
+      # empty project and make one real call with an invalid key. Runs before the
+      # version bump is committed and tagged, so a failure leaves no half-done release.
+      - name: Live smoke test of the packed package
+        if: steps.bump.outputs.released == 'true'
+        run: |
+          npm run build
+          SMOKE_DIR=$(mktemp -d)
+          npm pack --pack-destination "$SMOKE_DIR"
+          cd "$SMOKE_DIR"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund ./*.tgz
+          node "$GITHUB_WORKSPACE/scripts/smoke.js"
+
       - name: Commit and tag
         if: steps.bump.outputs.released == 'true'
         run: |

@@ -1,0 +1,100 @@
+name: Live Smoke Test
+
+# One real balance() call to production with an invalid key; passes only on
+# errorCode 100. See scripts/smoke.js.
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Release and Publish']
+    types: [completed]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  published:
+    name: Published package (npm latest)
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # After a release, master holds the bumped package.json
+          ref: master
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+
+      - name: Pick the version to test
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            # Right after a publish, wait for the registry to serve the new version
+            VERSION=$(node -p "require('./package.json').version")
+          else
+            VERSION=latest
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Install from npm into an empty project
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          SMOKE_DIR=$(mktemp -d)
+          echo "SMOKE_DIR=$SMOKE_DIR" >> "$GITHUB_ENV"
+          cd "$SMOKE_DIR"
+          npm init -y > /dev/null
+          for i in $(seq 1 20); do
+            if npm install --no-audit --no-fund "@gosmsge/gosmsge-node@$VERSION"; then
+              exit 0
+            fi
+            echo "@gosmsge/gosmsge-node@$VERSION not installable yet ($i/20), waiting 30s..."
+            sleep 30
+          done
+          echo "::error::@gosmsge/gosmsge-node@$VERSION was not available on npm after 10 minutes"
+          exit 1
+
+      - name: Run smoke test
+        working-directory: ${{ env.SMOKE_DIR }}
+        run: |
+          npm ls @gosmsge/gosmsge-node
+          node "$GITHUB_WORKSPACE/scripts/smoke.js"
+
+  source:
+    name: Source build (pull request)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Pack, install into an empty project and run smoke test
+        run: |
+          npm run build
+          SMOKE_DIR=$(mktemp -d)
+          npm pack --pack-destination "$SMOKE_DIR"
+          cd "$SMOKE_DIR"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund ./*.tgz
+          node "$GITHUB_WORKSPACE/scripts/smoke.js"

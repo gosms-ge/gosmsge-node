@@ -560,6 +560,8 @@ npm run test:watch
 npm run test:coverage
 ```
 
+`npm run smoke` builds the package and makes one real `balance()` call to production with an invalid key; it passes only when the API answers with error code `100` (no real key needed, no SMS sent). CI runs it before every release, daily against the published npm package, and on pull requests.
+
 ## Test Coverage
 
 The test suite covers:
