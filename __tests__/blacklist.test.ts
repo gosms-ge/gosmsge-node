@@ -443,7 +443,8 @@ describe('Blacklist API', () => {
 
       const [url, init] = call();
       expect(url).toBe('https://api.gosms.ge/api/sms-balance');
-      expect(headersOf(init)).toEqual({ 'Content-Type': 'application/json' });
+      expect(headersOf(init)['X-Api-Key']).toBeUndefined();
+      expect(headersOf(init)['Content-Type']).toBe('application/json');
       expect(JSON.parse(init.body as string)).toEqual({ api_key: apiKey });
     });
   });

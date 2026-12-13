@@ -23,6 +23,7 @@ import {
   SmsError,
   SmsSendResponse,
 } from './lib';
+import { buildUserAgent, SDK_VERSION } from './lib/user-agent';
 
 interface SMSInterface {
   new (api_key: string, options?: SMSOptions): ISMS;
@@ -53,6 +54,7 @@ const SMS: SMSInterface = class SMS implements ISMS {
   private readonly debug: boolean;
   private readonly timeout: number;
   private readonly retries: number;
+  private readonly baseHeaders: Record<string, string>;
 
   /**
    * Creates a new SMS client instance
@@ -82,6 +84,12 @@ const SMS: SMSInterface = class SMS implements ISMS {
     this.debug = options.debug || false;
     this.timeout = options.timeout || 30000;
     this.retries = options.retries !== undefined ? options.retries : 1;
+
+    this.baseHeaders = { 'Content-Type': 'application/json' };
+    const userAgent = buildUserAgent();
+    if (userAgent) {
+      this.baseHeaders['User-Agent'] = userAgent;
+    }
   }
 
   /**
@@ -169,7 +177,8 @@ const SMS: SMSInterface = class SMS implements ISMS {
 
         const response = await fetch(url, {
           method,
-          headers: { 'Content-Type': 'application/json', ...options.headers },
+          // per-request headers win over the defaults (Content-Type, User-Agent)
+          headers: { ...this.baseHeaders, ...options.headers },
           // GET requests must not carry a body; DELETE may (the blacklist API needs one)
           body: method === 'GET' || data === undefined ? undefined : JSON.stringify(data),
           signal: controller.signal,
@@ -669,6 +678,7 @@ const SMS: SMSInterface = class SMS implements ISMS {
 
 export {
   SMS,
+  SDK_VERSION,
   ISMS,
   BalanceResponse,
   BlacklistCheckResponse,

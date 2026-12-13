@@ -295,6 +295,8 @@ const smsDebug = new SMS('your_api_key', {
 });
 ```
 
+Every request carries a `User-Agent: gosmsge-node/<version> node/<node version>` header (`bun/` or `deno/` on those runtimes) so GOSMS.ge can tell SDK traffic and versions apart. It is not set in browsers.
+
 ## Methods
 
 ### `send(phoneNumber: string, text: string, senderName: string, urgent?: boolean): Promise<SmsSendResponse>`

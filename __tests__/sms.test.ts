@@ -86,7 +86,7 @@ describe('SMS Class', () => {
         'https://api.gosms.ge/api/sendsms',
         expect.objectContaining({
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             api_key: validApiKey,
             to: '995555123456',
@@ -209,7 +209,7 @@ describe('SMS Class', () => {
         'https://api.gosms.ge/api/otp/send',
         expect.objectContaining({
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             api_key: validApiKey,
             phone: '995555123456',
@@ -260,7 +260,7 @@ describe('SMS Class', () => {
         'https://api.gosms.ge/api/otp/verify',
         expect.objectContaining({
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             api_key: validApiKey,
             phone: '995555123456',
@@ -357,7 +357,7 @@ describe('SMS Class', () => {
         'https://api.gosms.ge/api/checksms',
         expect.objectContaining({
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             api_key: validApiKey,
             messageId: '12345',
@@ -405,7 +405,7 @@ describe('SMS Class', () => {
         'https://api.gosms.ge/api/sms-balance',
         expect.objectContaining({
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             api_key: validApiKey,
           }),
@@ -452,7 +452,7 @@ describe('SMS Class', () => {
         'https://api.gosms.ge/api/sender',
         expect.objectContaining({
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             api_key: validApiKey,
             name: 'MyCompany',
