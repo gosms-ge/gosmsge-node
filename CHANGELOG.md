@@ -1,3 +1,15 @@
+## [4.6.2](https://github.com/gosms-ge/gosmsge-node/compare/v4.6.1...v4.6.2) (2026-12-13)
+
+### Other Changes
+
+* publish to npm with trusted publishing ([52fd963](https://github.com/gosms-ge/gosmsge-node/commit/52fd963d4eec3d1e6a1b4b9b6cce559adb935040))
+
+## [4.6.1](https://github.com/gosms-ge/gosmsge-node/compare/v4.6.0...v4.6.1) (2026-12-13)
+
+### Other Changes
+
+* add live smoke test against the production API ([0c847cf](https://github.com/gosms-ge/gosmsge-node/commit/0c847cf668cd5e481bc824618b19984c958e64be))
+
 ## [4.6.0](https://github.com/gosms-ge/gosmsge-node/compare/v4.4.2...v4.6.0) (2026-03-02)
 
 ### Features
