@@ -1,3 +1,9 @@
+## [4.7.1](https://github.com/gosms-ge/gosmsge-node/compare/v4.7.0...v4.7.1) (2026-12-13)
+
+### Other Changes
+
+* bump brace-expansion ([00b8d48](https://github.com/gosms-ge/gosmsge-node/commit/00b8d48d4de543b47b61c1518be298f1449d227d))
+
 ## [4.7.0](https://github.com/gosms-ge/gosmsge-node/compare/v4.6.3...v4.7.0) (2026-12-13)
 
 ### Features
